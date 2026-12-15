@@ -19,6 +19,16 @@ const CHAINS = {
     stables: ['0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', '0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca', '0x50c5725949a6f0c72e6c4a641f24049a917db0cb'],
     wrapped: '0x4200000000000000000000000000000000000006',
   },
+  // Added chains. rpc = Alchemy network name, dex = DexScreener chain id.
+  // UNVERIFIED: robinhood and elysium rpc names, all dex ids except hyperevm, and stable/wrapped addresses.
+  robinhood: { coin: 'coingecko:ethereum', dex: 'robinhood', rpc: 'robinhood-mainnet', stables: [], wrapped: '' },
+  arc: { coin: 'usd', dex: 'arc', rpc: 'arc-mainnet', stables: ['0x3600000000000000000000000000000000000000'], wrapped: '' }, // gas token is USDC, so the native coin is worth $1
+  hyperevm: {
+    coin: 'coingecko:hyperliquid', dex: 'hyperevm', rpc: 'hyperliquid-mainnet',
+    stables: ['0xb88339cb7199b77e23db6e890353e22632ba630f', '0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb'],
+    wrapped: '0x5555555555555555555555555555555555555555',
+  },
+  elysium: { coin: 'coingecko:hyperliquid', dex: 'elysium', rpc: 'elysium-mainnet', stables: [], wrapped: '' },
 };
 
 async function getJson(url, opts) {
@@ -35,6 +45,7 @@ async function getJson(url, opts) {
 
 // Daily native-coin price in USD, so old trades are valued at the time they happened
 async function priceHistory(coin, from) {
+  if (coin === 'usd') return () => 1;
   const points = [];
   const now = Date.now() / 1000;
   for (let start = Math.floor(from - DAY); start < now; start += 500 * DAY) {
@@ -188,5 +199,5 @@ async function analyse(txs, symbols, chain) {
   return { ...classify(positions), top, transactions: txs.length };
 }
 
-Object.assign(exports, { CHAINS, getJson, buildPositions, classify, mergeTxs, analyse });
+Object.assign(exports, { CHAINS, getJson, buildPositions, classify, mergeTxs, analyse, priceHistory });
 })(typeof module === 'object' ? module.exports : (window.Score = {}));

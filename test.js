@@ -40,4 +40,8 @@ const joined = new Map();
 mergeTxs(joined, [{ id: 'h', native: 0, tokens: { a: -5 } }]);
 mergeTxs(joined, [{ id: 'h', native: 2, tokens: {} }]);
 assert.deepStrictEqual(joined.get('h'), { id: 'h', native: 2, tokens: { a: -5 } });
+const { CHAINS, priceHistory } = require('../public/score.js');
+const serverChains = require('fs').readFileSync(__dirname + '/../api/wallet.js', 'utf8');
+for (const c of Object.keys(CHAINS)) assert.ok(serverChains.includes(c + ':'), 'server is missing chain ' + c);
+priceHistory('usd', 0).then(f => assert.strictEqual(f(123), 1));
 console.log('all tests passed');

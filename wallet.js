@@ -1,7 +1,13 @@
-// GET /api/wallet?address=...&chain=solana|ethereum|base&months=6|12&cursor=...
+// GET /api/wallet?address=...&chain=solana|ethereum|base|robinhood|arc|hyperevm|elysium&months=6|12&cursor=...
 // Returns one batch of the last 6 or 12 months of history. The browser keeps asking until cursor is null.
 // Env vars: HELIUS_API_KEY (Solana), ALCHEMY_API_KEY (Ethereum, Base)
-const CHAINS = { ethereum: { rpc: 'eth-mainnet', wrapped: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2' }, base: { rpc: 'base-mainnet', wrapped: '0x4200000000000000000000000000000000000006' }, solana: {} };
+const CHAINS = { ethereum: { rpc: 'eth-mainnet', wrapped: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2' }, base: { rpc: 'base-mainnet', wrapped: '0x4200000000000000000000000000000000000006' },
+  robinhood: { rpc: 'robinhood-mainnet', wrapped: '' },
+  arc: { rpc: 'arc-mainnet', wrapped: '' },
+  hyperevm: { rpc: 'hyperliquid-mainnet', wrapped: '0x5555555555555555555555555555555555555555' },
+  elysium: { rpc: 'elysium-mainnet', wrapped: '' },
+  solana: {},
+};
 
 async function getJson(url, opts) {
   const r = await fetch(url, opts);
