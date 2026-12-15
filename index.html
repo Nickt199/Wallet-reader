@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wallet identity</title>
+<style>
+:root{--bg:#0e1116;--card:#171b23;--line:#2a303b;--text:#eef1f5;--dim:#929bab;--accent:#c8f560}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:600px;margin:0 auto;padding:48px 16px}
+h1{font-size:clamp(32px,8vw,48px);line-height:1.1;margin:0 0 8px;letter-spacing:-.02em}
+p{color:var(--dim);margin:0 0 24px}
+input,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:12px 14px}
+form{display:flex;flex-wrap:wrap;gap:8px}
+input{flex:1 1 100%;font-family:ui-monospace,monospace;font-size:14px}
+select{flex:1}
+button{flex:1 1 100%;background:var(--accent);color:#111;border:0;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:16px}
+.badge{font-size:36px;font-weight:800;color:var(--accent)}
+.row{display:flex;justify-content:space-between;gap:12px;padding:6px 0}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.dim{color:var(--dim);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>What does your wallet say about you?</h1>
+<p>Paste a public address. No wallet connection, no signing.</p>
+<form id="f">
+  <input id="address" placeholder="Wallet address" required spellcheck="false" autocomplete="off" aria-label="Wallet address">
+  <select id="chain" aria-label="Chain"><option value="solana">Solana</option><option value="ethereum">Ethereum</option><option value="base">Base</option></select>
+  <select id="months" aria-label="History"><option value="6">Last 6 months</option><option value="12" selected>Last 12 months</option></select>
+  <button id="go">Check wallet</button>
+</form>
+<div id="out" aria-live="polite"></div>
+</main>
+<script src="/score.js"></script>
+<script>
+const TYPES = {
+  diamond: ['Diamond holder', '💎', 'You sit through the noise.', 'Held 30+ days'],
+  profit: ['Profit taker', '💰', 'You know how to lock it in.', 'Sold tokens closed green'],
+  jeet: ['Jeet', '🏃', 'In and out before the candle closes.', 'Dumped within 15 min'],
+  donator: ['Donator', '🎁', 'The market thanks you for your service.', 'Losing money'],
+  mixed: ['Mixed bag', '🎭', 'No single habit stands out.'],
+  unknown: ['Not enough history', '👻', 'Fewer than 3 token buys found.'],
+};
+const $ = id => document.getElementById(id);
+const usd = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US');
+// token symbols are set by whoever made the token, so never treat them as HTML
+function el(tag, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids);
+  return e;
+}
+function holdTime(days) {
+  if (days === null) return '—';
+  const min = days * 1440;
+  if (min < 60) return Math.max(1, Math.round(min)) + ' min';
+  return min < 1440 ? Math.round(min / 60) + ' hr' : Math.round(days * 10) / 10 + ' days';
+}
+const row = (a, b) => el('div', 'row', el('span', '', a), el('b', '', b));
+
+$('address').addEventListener('input', () => {
+  const evm = $('address').value.trim().startsWith('0x');
+  if (evm && $('chain').value === 'solana') $('chain').value = 'ethereum';
+  if (!evm && $('address').value) $('chain').value = 'solana';
+});
+
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const address = $('address').value.trim(), out = $('out');
+  $('go').disabled = true;
+  const chain = $('chain').value, months = $('months').value;
+  const status = el('p', 'card', `Reading the last ${months} months…`);
+  out.replaceChildren(status);
+  try {
+    const txs = new Map(), symbols = {};
+    let cursor = '';
+    do {
+      const batch = await getBatch({ address, chain, months, cursor });
+      Score.mergeTxs(txs, batch.txs);
+      Object.assign(symbols, batch.symbols);
+      cursor = batch.cursor;
+      status.textContent = `Reading the last ${months} months… ${txs.size.toLocaleString('en-US')} transactions so far`;
+    } while (cursor);
+    status.textContent = 'Pricing your trades…';
+    render(await Score.analyse([...txs.values()], symbols, chain), months);
+  } catch (err) {
+    out.replaceChildren(el('p', 'card', err.message || 'Something went wrong. Try again.'));
+  }
+  $('go').disabled = false;
+});
+
+// retry, so one hiccup does not throw away a long read
+async function getBatch(params) {
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch('/api/wallet?' + new URLSearchParams(params));
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) return d;
+    if (attempt === 3 || r.status < 500) throw new Error(d.error || 'Something went wrong. Try again.');
+    await new Promise(s => setTimeout(s, 3000 * attempt));
+  }
+}
+
+function render(d, months) {
+  const [name, icon, line] = TYPES[d.identity];
+  const head = el('div', 'card', el('div', 'badge', icon + ' ' + name), el('p', '', line));
+  const scores = el('div', 'card');
+  for (const [k, v] of Object.entries(d.scores)) {
+    const fill = el('i');
+    fill.style.width = v + '%';
+    scores.append(row(TYPES[k][0] + ' · ' + TYPES[k][3].toLowerCase(), v), el('div', 'bar', fill));
+  }
+  const s = d.stats;
+  const stats = el('div', 'card',
+    row('Transactions read', d.transactions.toLocaleString('en-US')), row('Tokens bought', s.tokens), row('Total spent', usd(s.spentUsd)),
+    row('Realised profit / loss', usd(s.realizedUsd)), row('Including bags still held', usd(s.netUsd)),
+    row('Win rate', s.winRate === null ? '—' : s.winRate + '%'),
+    row('Typical hold', holdTime(s.medianHoldDays)));
+  const top = el('div', 'card', el('div', 'dim', 'Biggest buys and their result'));
+  for (const t of d.top) top.append(row(t.symbol, usd(t.resultUsd)));
+  const share = el('button', '', 'Share on X');
+  share.style.width = '100%';
+  share.style.marginTop = '16px';
+  share.onclick = () => window.open('https://twitter.com/intent/tweet?' + new URLSearchParams({
+    text: `my wallet says i'm a ${name.toLowerCase()} ${icon}\n\ncheck yours`, url: location.origin }), '_blank', 'noopener');
+  $('out').replaceChildren(head, scores, stats, ...(d.top.length ? [top] : []), share,
+    el('p', 'dim', `Last ${months} months only. Estimates from on-chain swaps. Token-to-token trades and transfers are not priced.`));
+}
+</script>
+</body>
+</html>
