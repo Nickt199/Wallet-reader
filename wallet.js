@@ -1,11 +1,17 @@
 // GET /api/wallet?address=...&chain=solana|ethereum|base&months=6|12&cursor=...
 // Returns one batch of the last 6 or 12 months of history. The browser keeps asking until cursor is null.
 // Env vars: HELIUS_API_KEY (Solana), ALCHEMY_API_KEY (Ethereum, Base)
-const { CHAINS, getJson } = require('../public/score.js');
+const CHAINS = { ethereum: { rpc: 'eth-mainnet', wrapped: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2' }, base: { rpc: 'base-mainnet', wrapped: '0x4200000000000000000000000000000000000006' }, solana: {} };
+
+async function getJson(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`Data provider returned ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return r.json();
+}
 
 const WSOL = 'So11111111111111111111111111111111111111112';
 const HISTORY_DAYS = { 6: 183, 12: 365 };
-const PAGES_PER_CALL = 5;
+const PAGES_PER_CALL = 2; // keeps each call well under the function time limit
 
 async function solanaBatch(address, key, cursor, since) {
   const txs = [];
@@ -96,7 +102,7 @@ async function handler(req, res) {
     res.status(200).json(batch);
   } catch (e) {
     console.error(e.message);
-    res.status(502).json({ error: 'Could not read this wallet right now. Try again in a minute.' });
+    res.status(502).json({ error: 'Could not read this wallet right now. Try again in a minute.', detail: e.message });
   }
 }
 

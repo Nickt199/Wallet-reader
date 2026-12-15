@@ -101,7 +101,7 @@ async function getBatch(params) {
     const r = await fetch('/api/wallet?' + new URLSearchParams(params));
     const d = await r.json().catch(() => ({}));
     if (r.ok) return d;
-    if (attempt === 3 || r.status < 500) throw new Error(d.error || 'Something went wrong. Try again.');
+    if (attempt === 3 || r.status < 500) throw new Error((d.error || 'Something went wrong. Try again.') + ` [${r.status}${d.detail ? ': ' + d.detail : ''}]`);
     await new Promise(s => setTimeout(s, 3000 * attempt));
   }
 }
