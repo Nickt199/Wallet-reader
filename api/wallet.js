@@ -1,6 +1,13 @@
-// GET /api/wallet?address=...&chain=solana|ethereum|base&months=6|12&cursor=...
+// GET /api/wallet?address=...&chain=solana|ethereum|base|robinhood|arc|hyperevm|elysium&months=6|12&cursor=...
+// Returns one batch of the last 6 or 12 months of history. The browser keeps asking until cursor is null.
 // Env vars: HELIUS_API_KEY (Solana), ALCHEMY_API_KEY (Ethereum, Base)
-const CHAINS = { ethereum: { rpc: 'eth-mainnet', wrapped: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2' }, base: { rpc: 'base-mainnet', wrapped: '0x4200000000000000000000000000000000000006' }, solana: {} };
+const CHAINS = { ethereum: { rpc: 'eth-mainnet', wrapped: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2' }, base: { rpc: 'base-mainnet', wrapped: '0x4200000000000000000000000000000000000006' },
+  robinhood: { rpc: 'robinhood-mainnet', wrapped: '' },
+  arc: { rpc: 'arc-mainnet', wrapped: '' },
+  hyperevm: { rpc: 'hyperliquid-mainnet', wrapped: '0x5555555555555555555555555555555555555555' },
+  elysium: { rpc: 'elysium-mainnet', wrapped: '' },
+  solana: {},
+};
 
 async function getJson(url, opts) {
   const r = await fetch(url, opts);
@@ -10,7 +17,7 @@ async function getJson(url, opts) {
 
 const WSOL = 'So11111111111111111111111111111111111111112';
 const HISTORY_DAYS = { 6: 183, 12: 365 };
-const PAGES_PER_CALL = 2;
+const PAGES_PER_CALL = 2; // keeps each call well under the function time limit
 
 async function solanaBatch(address, key, cursor, since) {
   const txs = [];
@@ -46,6 +53,7 @@ async function evmBatch(address, chain, key, cursor, since) {
     const body = await getJson(`https://api.g.alchemy.com/data/v1/${key}/transfers/by-address`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
+      // "internal" covers ETH received from a router when a token is sold
       body: JSON.stringify({
         address, direction: 'both', networks: [CHAINS[chain].rpc],
         category: ['external', 'internal', 'erc20'], order: 'desc', maxCount: 100,
@@ -53,6 +61,7 @@ async function evmBatch(address, chain, key, cursor, since) {
         ...(pageKey && { pageKey }),
       }),
     });
+    // a partial reply would silently drop trades, so fail and let the browser retry
     if (body.error) throw new Error('Alchemy transfers error');
     transfers.push(...body.transfers);
     pageKey = body.pageKey;
@@ -61,6 +70,7 @@ async function evmBatch(address, chain, key, cursor, since) {
   return { ...groupTransfers(transfers, address, chain), cursor: pageKey || null };
 }
 
+// Net each transaction into one native amount and one amount per token
 function groupTransfers(transfers, address, chain) {
   const byHash = new Map();
   const symbols = {};
@@ -84,6 +94,7 @@ async function handler(req, res) {
   const solana = chain === 'solana';
   const valid = solana ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address) : /^0x[0-9a-fA-F]{40}$/.test(address);
   if (!CHAINS[chain] || !valid) return res.status(400).json({ error: 'Enter a valid wallet address for that chain.' });
+
   if (!HISTORY_DAYS[months]) return res.status(400).json({ error: 'Choose 6 or 12 months.' });
 
   const key = solana ? process.env.HELIUS_API_KEY : process.env.ALCHEMY_API_KEY;
@@ -104,4 +115,3 @@ async function handler(req, res) {
 module.exports = handler;
 module.exports.config = { maxDuration: 60 };
 module.exports.groupTransfers = groupTransfers;
-
